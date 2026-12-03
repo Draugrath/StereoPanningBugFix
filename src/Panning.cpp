@@ -1,4 +1,5 @@
 #include "Panning.h"
+#include "Crossfeed.h"
 #include "Settings.h"
 
 namespace Panning
@@ -121,12 +122,70 @@ namespace Panning
 			return original;
 		}
 
+#pragma pack(push, 1)
+		struct EffectDescriptor
+		{
+			::IUnknown*   effect;
+			BOOL          initialState;
+			std::uint32_t outputChannels;
+		};
+		struct EffectChain
+		{
+			std::uint32_t           count;
+			const EffectDescriptor* descriptors;
+		};
+#pragma pack(pop)
+		static_assert(sizeof(EffectChain) == 12 && sizeof(EffectDescriptor) == 16);
+
+		using SetEffectChain_t = HRESULT(__stdcall*)(void*, const EffectChain*);
+		constexpr std::size_t kSetEffectChain = 2;
+
+		SetEffectChain_t g_setEffectChain{ nullptr };
+		void*            g_master{ nullptr };
+		std::uint32_t    g_masterChannels{ 0 };
+
+		::IUnknown* WithCrossfeed(const EffectChain* a_given, std::uint32_t a_channels, std::vector<EffectDescriptor>& a_descriptors, EffectChain& a_chain, const EffectChain*& a_out)
+		{
+			a_out = a_given;
+			auto* const crossfeed = Crossfeed::Create();
+			if (!crossfeed) {
+				return nullptr;
+			}
+			a_descriptors.clear();
+			if (a_given && a_given->count && a_given->descriptors) {
+				a_descriptors.assign(a_given->descriptors, a_given->descriptors + a_given->count);
+			}
+			const std::uint32_t channels = a_descriptors.empty() ? a_channels : a_descriptors.back().outputChannels;
+			a_descriptors.push_back({ crossfeed, TRUE, channels });
+			a_chain = { static_cast<std::uint32_t>(a_descriptors.size()), a_descriptors.data() };
+			a_out = &a_chain;
+			return crossfeed;
+		}
+
+		HRESULT __stdcall SetEffectChainThunk(void* a_voice, const EffectChain* a_chain)
+		{
+			if (a_voice != g_master) {
+				return g_setEffectChain(a_voice, a_chain);
+			}
+			std::vector<EffectDescriptor> descriptors;
+			EffectChain                   chain{};
+			const EffectChain*            use{ nullptr };
+			auto* const                   crossfeed = WithCrossfeed(a_chain, g_masterChannels, descriptors, chain, use);
+			auto                          result = g_setEffectChain(a_voice, use);
+			if (FAILED(result) && crossfeed) {
+				logger::error("New master effect chain with the crossfeed failed (0x{:X}); set without it", static_cast<std::uint32_t>(result));
+				result = g_setEffectChain(a_voice, a_chain);
+			} else if (crossfeed) {
+				logger::info("Master effect chain replaced ({} effects): headphone crossfeed kept at the end", a_chain ? a_chain->count : 0);
+			}
+			if (crossfeed) {
+				crossfeed->Release();
+			}
+			return result;
+		}
+
 		HRESULT __stdcall CreateMasteringVoiceThunk(void* a_engine, void** a_voice, std::uint32_t a_channels, std::uint32_t a_rate, std::uint32_t a_flags, std::uint32_t a_device, const void* a_chain)
 		{
-			const auto result = g_createMasteringVoice(a_engine, a_voice, a_channels, a_rate, a_flags, a_device, a_chain);
-			if (FAILED(result)) {
-				return result;
-			}
 			std::array<std::byte, 2048> details{};
 			const auto                  get = reinterpret_cast<GetDeviceDetails_t>((*static_cast<void***>(a_engine))[kGetDeviceDetails]);
 			std::uint16_t               channels{};
@@ -137,9 +196,32 @@ namespace Panning
 				std::memcpy(&mask, details.data() + 1028 + 20, sizeof(mask));
 			}
 			const bool on = SUCCEEDED(hr) && channels == 2 && a_channels == kGameChannels;
+
+			std::vector<EffectDescriptor> descriptors;
+			EffectChain                   chain{};
+			const EffectChain*            use = static_cast<const EffectChain*>(a_chain);
+			::IUnknown*                   crossfeed = on ? WithCrossfeed(use, a_channels, descriptors, chain, use) : nullptr;
+			auto result = g_createMasteringVoice(a_engine, a_voice, a_channels, a_rate, a_flags, a_device, use);
+			if (FAILED(result) && crossfeed) {
+				logger::error("Mastering voice with the crossfeed effect failed (0x{:X}); created without it", static_cast<std::uint32_t>(result));
+				result = g_createMasteringVoice(a_engine, a_voice, a_channels, a_rate, a_flags, a_device, a_chain);
+				crossfeed->Release();
+				crossfeed = nullptr;
+			}
+			if (crossfeed) {
+				crossfeed->Release();
+			}
+			if (FAILED(result)) {
+				return result;
+			}
+			if (crossfeed && a_voice && *a_voice && !g_master) {
+				g_master = *a_voice;
+				g_masterChannels = a_channels;
+				g_setEffectChain = PatchSlot<SetEffectChain_t>(g_master, kSetEffectChain, reinterpret_cast<void*>(SetEffectChainThunk));
+			}
 			g_active.store(on);
-			logger::info("Game mix {} channels, device {} channels (mask 0x{:X}): {}", a_channels, channels, mask,
-				on ? "3D sounds are panned for stereo" : "nothing changed");
+			logger::info("Game mix {} channels, device {} channels (mask 0x{:X}): {}{}", a_channels, channels, mask,
+				on ? "3D sounds are panned for stereo" : "nothing changed", crossfeed ? ", headphone crossfeed on" : "");
 			return result;
 		}
 

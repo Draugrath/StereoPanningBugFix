@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(StereoPanningBugFix VERSION 1.0.0 LANGUAGES CXX)
+project(StereoPanningBugFix VERSION 1.0.2 LANGUAGES CXX)
 
 set(PLUGIN_VERSION_PATCH "${PROJECT_VERSION_PATCH}")
 if(PLUGIN_VERSION_PATCH STREQUAL "")
@@ -104,6 +104,8 @@ set(SOURCES
     "${CMAKE_SOURCE_DIR}/src/Settings.h"
     "${CMAKE_SOURCE_DIR}/src/Panning.cpp"
     "${CMAKE_SOURCE_DIR}/src/Panning.h"
+    "${CMAKE_SOURCE_DIR}/src/Crossfeed.cpp"
+    "${CMAKE_SOURCE_DIR}/src/Crossfeed.h"
     "${CMAKE_SOURCE_DIR}/include/PCH.h")
 
 add_commonlibsse_plugin(${PROJECT_NAME}

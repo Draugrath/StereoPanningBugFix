@@ -28,13 +28,19 @@ public:
 				enabled = Flag(value);
 			} else if (key == "bLog") {
 				log = Flag(value);
+			} else if (key == "bCrossfeed") {
+				crossfeed = Flag(value);
+			} else if (key == "iCrossfeedPreset") {
+				crossfeedPreset = std::clamp(static_cast<int>(std::strtol(value.c_str(), nullptr, 0)), 1, 3);
 			}
 		}
-		logger::info("Settings: enabled {}, log {}", enabled, log);
+		logger::info("Settings: enabled {}, log {}, crossfeed {} (preset {})", enabled, log, crossfeed, crossfeedPreset);
 	}
 
-	bool enabled{ true };
-	bool log{ false };
+	bool              enabled{ true };
+	bool              log{ false };
+	bool              crossfeed{ false };
+	int               crossfeedPreset{ 1 };
 
 private:
 	static bool Flag(const std::string& a_value) { return a_value == "true" || a_value == "1"; }
