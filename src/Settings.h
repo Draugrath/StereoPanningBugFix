@@ -34,13 +34,16 @@ public:
 				crossfeedPreset = std::clamp(static_cast<int>(std::strtol(value.c_str(), nullptr, 0)), 1, 3);
 			}
 		}
+		livePreset = crossfeedPreset;
 		logger::info("Settings: enabled {}, log {}, crossfeed {} (preset {})", enabled, log, crossfeed, crossfeedPreset);
 	}
 
 	bool              enabled{ true };
 	bool              log{ false };
 	bool              crossfeed{ false };
-	int               crossfeedPreset{ 1 };
+	int               crossfeedPreset{ 3 };
+	std::atomic<int>  livePreset{ -1 };
+	std::atomic<bool> on{ true };
 
 private:
 	static bool Flag(const std::string& a_value) { return a_value == "true" || a_value == "1"; }

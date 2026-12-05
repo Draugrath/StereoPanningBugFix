@@ -105,7 +105,9 @@ namespace Crossfeed
 				const WAVEFORMATEX* f = a_inCount && a_in ? a_in->format : nullptr;
 				working = f && f->nChannels == 6 && f->wBitsPerSample == 32 && f->nSamplesPerSec > 0;
 				if (working) {
-					Setup(f->nSamplesPerSec);
+					rate = f->nSamplesPerSec;
+					applied = Settings::GetSingleton().livePreset.load();
+					Setup(rate, applied < 1 ? 1 : applied);
 				}
 				logger::info("Crossfeed: mix {} channels, {} Hz, {} bit: {}", f ? f->nChannels : 0, f ? f->nSamplesPerSec : 0, f ? f->wBitsPerSample : 0,
 					working ? "crossfeed on" : "passed through (not 6 channels of float)");
@@ -119,11 +121,18 @@ namespace Crossfeed
 					return;
 				}
 				auto* out = a_out ? a_out : const_cast<ProcessBuffer*>(a_in);
-				const bool run = working && a_enabled;
+				const int  want = Settings::GetSingleton().livePreset.load(std::memory_order_relaxed);
+				const bool run = working && a_enabled && want > 0 && Settings::GetSingleton().on.load(std::memory_order_relaxed);
 				out->frames = a_in->frames;
 				if (!run || !a_in->buffer) {
+					applied = 0;
 					out->flags = a_in->flags;
 					return;
+				}
+				if (want != applied) {
+					Setup(rate, want);
+					state = {};
+					applied = want;
 				}
 				auto* const s = static_cast<float*>(a_in->buffer);
 				if (a_in->flags == kSilent) {
@@ -153,9 +162,9 @@ namespace Crossfeed
 			virtual std::uint32_t __stdcall CalcOutputFrames(std::uint32_t a_frames) { return a_frames; }
 
 		private:
-			void Setup(double a_rate)
+			void Setup(double a_rate, int a_preset)
 			{
-				const auto&  p = kPresets[std::clamp(Settings::GetSingleton().crossfeedPreset, 1, 3) - 1];
+				const auto&  p = kPresets[std::clamp(a_preset, 1, 3) - 1];
 				const double gbLo = p.level * -5.0 / 6.0 - 3.0;
 				const double gbHi = p.level / 6.0 - 3.0;
 				const double gLo = std::pow(10.0, gbLo / 20.0);
@@ -170,7 +179,7 @@ namespace Crossfeed
 				a0Hi = 1.0 - gHi * (1.0 - x);
 				a1Hi = -x;
 				gain = 1.0 / (1.0 - gHi + gLo);
-				logger::info("Crossfeed: preset {} ({:.0f} Hz, {:.1f} dB)", std::clamp(Settings::GetSingleton().crossfeedPreset, 1, 3), p.cut, p.level);
+				logger::info("Crossfeed: preset {} ({:.0f} Hz, {:.1f} dB)", std::clamp(a_preset, 1, 3), p.cut, p.level);
 			}
 
 			struct State
@@ -179,6 +188,8 @@ namespace Crossfeed
 			};
 			std::atomic<ULONG> refs{ 1 };
 			bool               working{ false };
+			double             rate{ 48000 };
+			int                applied{ 0 };
 			State              state{};
 			double             a0Lo{ 0 }, b1Lo{ 0 }, a0Hi{ 1 }, a1Hi{ 0 }, b1Hi{ 0 }, gain{ 1 };
 		};

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(StereoPanningBugFix VERSION 1.0.2 LANGUAGES CXX)
+project(StereoPanningBugFix VERSION 1.0.3 LANGUAGES CXX)
 
 set(PLUGIN_VERSION_PATCH "${PROJECT_VERSION_PATCH}")
 if(PLUGIN_VERSION_PATCH STREQUAL "")
@@ -129,5 +129,6 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/packed/SKSE/Plugins/StereoPanningBugFix.ini" "${HR_DIST_PLUGIN_DIR}/StereoPanningBugFix.ini"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSE" "${HR_DIST_PLUGIN_DIR}/StereoPanningBugFix-LICENSE.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/EXCEPTIONS.md" "${HR_DIST_PLUGIN_DIR}/StereoPanningBugFix-EXCEPTIONS.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt" "${HR_DIST_PLUGIN_DIR}/StereoPanningBugFix-THIRD_PARTY_NOTICES.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "${HR_DIST_PLUGIN_DIR}/StereoPanningBugFix-README.txt"
     VERBATIM)

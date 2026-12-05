@@ -68,7 +68,7 @@ namespace Panning
 		void CalculateThunk(const void* a_instance, const void* a_listener, const void* a_emitter, std::uint32_t a_flags, DSPSettings* a_dsp)
 		{
 			g_next(a_instance, a_listener, a_emitter, a_flags, a_dsp);
-			if (!g_active.load(std::memory_order_relaxed) || !(a_flags & kCalculateMatrix) || !a_dsp || !a_dsp->matrix || !a_listener || !a_emitter) {
+			if (!g_active.load(std::memory_order_relaxed) || !Settings::GetSingleton().on.load(std::memory_order_relaxed) || !(a_flags & kCalculateMatrix) || !a_dsp || !a_dsp->matrix || !a_listener || !a_emitter) {
 				return;
 			}
 			const auto src = a_dsp->src;
